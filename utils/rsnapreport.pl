@@ -110,23 +110,25 @@ while (my $line = nextLine(\@rsnapout)){
 			}
 			# stat record
 			if($line =~ /^total size is\s+\d+/){ last; } # this ends the rsync stats record
+			# Integer stats may use commas or dots as thousands separators.
 			# Number of files: 1,325 (reg: 387, dir: 139, link: 799)
-			elsif($line =~ /Number of files:\s+([\d,]+)/){
+			elsif($line =~ /Number of files:\s+([\d,.]+)/){
 				$bkdata{$source}{'files'}=$1;
-				$bkdata{$source}{'files'}=~ s/,//g;
+				$bkdata{$source}{'files'}=~ s/[,.]//g;
 			}
 			# Number of regular files transferred: 1
-			elsif($line =~ /Number of (regular )?files transferred:\s+([\d,]+)/){
+			elsif($line =~ /Number of (regular )?files transferred:\s+([\d,.]+)/){
 				$bkdata{$source}{'files_tran'}=$2;
+				$bkdata{$source}{'files_tran'}=~ s/[,.]//g;
 			}
 			# Total file size: 1,865,857 bytes
-			elsif($line =~ /Total file size:\s+([\d,]+)/){
+			elsif($line =~ /Total file size:\s+([\d,.]+)/){
 				$bkdata{$source}{'file_size'}=$1;
-				$bkdata{$source}{'file_size'}=~ s/,//g;
+				$bkdata{$source}{'file_size'}=~ s/[,.]//g;
 			}
-			elsif($line =~ /Total transferred file size:\s+([\d,]+)/){
+			elsif($line =~ /Total transferred file size:\s+([\d,.]+)/){
 				$bkdata{$source}{'file_tran_size'}=$1;
-				$bkdata{$source}{'file_tran_size'}=~ s/,//g;
+				$bkdata{$source}{'file_tran_size'}=~ s/[,.]//g;
 			}
 			elsif($line =~ /File list generation time:\s+(.+)/){
 				$bkdata{$source}{'file_list_gen_time'}=$1;

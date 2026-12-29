@@ -1,0 +1,75 @@
+#!@PERL@
+use strict;
+use warnings;
+use Test::More tests => 8;
+use FindBin;
+use IPC::Open3;
+use Symbol qw(gensym);
+
+# Exercise the actual report filter with rsync --stats-style input. The
+# fixtures are independent of the locales installed on the test system.
+my $script = "$FindBin::Bin/../../utils/rsnapreport.pl";
+my $input = <<'STATS';
+/usr/bin/rsync -a --stats /plain/ /backup/plain/
+Number of files: 4321 (reg: 4000, dir: 321)
+Number of regular files transferred: 1234
+Total file size: 61267531 bytes
+Total transferred file size: 12345678 bytes
+File list generation time: 0.001 seconds
+File list transfer time: 0.000 seconds
+total size is 61267531 speedup is 5.00
+/usr/bin/rsync -a --stats /comma/ /backup/comma/
+Number of files: 4,321 (reg: 4,000, dir: 321)
+Number of files transferred: 1,234
+Total file size: 61,267,531 bytes
+Total transferred file size: 12,345,678 bytes
+File list generation time: 0.001 seconds
+File list transfer time: 0.000 seconds
+total size is 61,267,531 speedup is 5.00
+/usr/bin/rsync -a --stats /dot/ /backup/dot/
+[2025-05-22T11:04:33] Number of files: 4.321 (reg: 4.000, dir: 321)
+[2025-05-22T11:04:33] Number of regular files transferred: 1.234
+[2025-05-22T11:04:33] Total file size: 61.267.531 bytes
+[2025-05-22T11:04:33] Total transferred file size: 12.345.678 bytes
+[2025-05-22T11:04:33] File list generation time: 0,001 seconds
+[2025-05-22T11:04:33] File list transfer time: 0,000 seconds
+total size is 61.267.531 speedup is 5,00
+/usr/bin/rsync -a --stats /missing/ /backup/missing/
+/usr/bin/rsync -a --stats /zero/ /backup/zero/
+Number of files: 0
+Number of regular files transferred: 0
+Total file size: 0 bytes
+Total transferred file size: 0 bytes
+File list generation time: 0,001 seconds
+File list transfer time: 0,000 seconds
+rsync error: test error message
+total size is 0 speedup is 0,00
+STATS
+
+my $stderr = gensym;
+my $pid = open3(my $writer, my $reader, $stderr, $^X, $script);
+print {$writer} $input;
+close $writer;
+my $out = do { local $/; <$reader> };
+my $err = do { local $/; <$stderr> };
+close $reader;
+close $stderr;
+waitpid($pid, 0);
+
+is($?, 0, 'report filter exits successfully');
+is($err, '', 'no numeric conversion or other warnings');
+like($out, qr{^/plain/\s+4321\s+1234\s+61\.27\s+12\.35
+	\s+0\.001\ seconds\s+0\.000\ seconds$}mx,
+	'ungrouped numbers and timings');
+like($out, qr{^/comma/\s+4321\s+1234\s+61\.27\s+12\.35
+	\s+0\.001\ seconds\s+0\.000\ seconds$}mx,
+	'comma-grouped numbers and older rsync transferred-files label');
+like($out, qr{^/dot/\s+4321\s+1234\s+61\.27\s+12\.35
+	\s+0,001\ seconds\s+0,000\ seconds$}mx,
+	'dot-grouped numbers with timestamp prefixes and decimal comma timings');
+like($out, qr{^/zero/\s+0\s+0\s+0\.00\s+0\.00
+	\s+0,001\ seconds\s+0,000\ seconds$}mx,
+	'zero count and transfer size in subsequent record');
+like($out, qr{^/missing/ NO STATS DATA$}m, 'missing stats reported');
+like($out, qr{^/zero/ rsync error: test error message$}m,
+	'rsync error reported for correct source');
